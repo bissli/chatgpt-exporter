@@ -1,0 +1,29 @@
+[project]
+name = "chatgpt-exporter"
+version = "0.1.0"
+description = "Export a shared ChatGPT conversation to Markdown, text, or PDF, preserving LaTeX math"
+authors = [
+    {name = "bissli",email = "bissli@xyz.org"}
+]
+readme = "README.md"
+requires-python = ">=3.14"
+keywords = ["chatgpt", "export", "markdown", "latex", "katex", "playwright"]
+dependencies = [
+    "playwright (>=1.62.0,<2.0.0)"
+]
+
+[project.scripts]
+chatgpt-exporter = "chatgpt_exporter.cli:main"
+
+[tool.poetry]
+packages = [{include = "chatgpt_exporter", from = "src"}]
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.4"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

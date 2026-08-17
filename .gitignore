@@ -1,0 +1,13 @@
+.claude/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+chatgpt-export-*.md
+chatgpt-export-*.txt
+chatgpt-export-*.pdf
+.env
+.DS_Store
