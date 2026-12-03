@@ -21,23 +21,25 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from chatgpt_exporter.markdown import DOLLAR_MATH, MathDelimiters
+from chatgpt_exporter.markdown import html_to_markdown
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
-
-from chatgpt_exporter.markdown import DOLLAR_MATH, MathDelimiters, html_to_markdown
 
 DEFAULT_DOMAINS = ('chatgpt.com', 'chat.openai.com')
 
 DOMAINS_ENV_VAR = 'CHATGPT_EXPORTER_DOMAINS'
 
-ROLE_SELECTOR = '[data-message-author-role]'
+ROLE_SELECTOR = '[data-message-author-role], [data-message-role]'
 
 TURN_SELECTOR = '[data-testid^="conversation-turn-"]'
 
 MESSAGE_SELECTOR = f'{ROLE_SELECTOR}, {TURN_SELECTOR}'
 
-BODY_SELECTOR = '.markdown, [class*="prose"], [class*="whitespace-pre"]'
+BODY_SELECTOR = (
+    '.markdown, [class*="prose"], [class*="whitespace-pre"], '
+    '[data-assistant-markdown-root], [data-user-message-bubble]')
 
 MAX_SCROLL_STEPS = 400
 
@@ -56,14 +58,16 @@ HARVEST_SCRIPT = """
         const holder = node.matches(args.role)
             ? node : node.querySelector(args.role);
         const role = holder
-            ? holder.getAttribute('data-message-author-role') : 'unknown';
+            ? holder.getAttribute('data-message-author-role')
+                || holder.getAttribute('data-message-role')
+            : 'unknown';
         const scope = holder || node;
         const turn = node.closest(args.turn);
         const label = turn ? turn.getAttribute('data-testid') || '' : '';
         const digits = label.replace(/\\D+/g, '');
         const body = scope.querySelector(args.body) || scope;
         const html = body.innerHTML;
-        const key = scope.getAttribute('data-message-id')
+        const key = scope.getAttribute('data-message-id') || scope.id
             || ('turn-' + digits + '-' + role);
         if (key in args.known && html.length <= args.known[key]) {
             continue;
@@ -83,7 +87,8 @@ HARVEST_SCRIPT = """
 SCROLL_SCRIPT = """
 (mode) => {
     let target = document.scrollingElement || document.documentElement;
-    const first = document.querySelector('[data-message-author-role]');
+    const first = document.querySelector(
+        '[data-message-author-role], [data-message-role]');
     for (let node = first; node && node !== document.body;
          node = node.parentElement) {
         const overflow = getComputedStyle(node).overflowY;
@@ -173,7 +178,7 @@ def validate_url(url: str, domains: Sequence[str]) -> str:
         outside `domains`.
     """
     parsed = urlsplit(url.strip())
-    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+    if parsed.scheme not in {'http', 'https'} or not parsed.hostname:
         raise ExportError(f'Not an http(s) URL: {url!r}')
     host = parsed.hostname.lower()
     allowed = [domain.lower() for domain in domains]

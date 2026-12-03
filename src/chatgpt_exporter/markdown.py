@@ -16,9 +16,10 @@ Notes
   builds that typeset with MathML enabled.
 - Every `aria-hidden` subtree is dropped, which removes the KaTeX glyph
   layout that would otherwise be transcribed as mangled text.
-- Text inside a `whitespace-pre-*` element - how ChatGPT renders what
-  the user typed - is emitted verbatim and never escaped, so LaTeX the
-  user wrote by hand survives the round trip unmangled.
+- Text inside a `whitespace-pre-*` element or a `data-user-message-copy`
+  paragraph - how ChatGPT renders what the user typed - is emitted
+  verbatim and never escaped, so LaTeX the user wrote by hand survives
+  the round trip unmangled.
 - A fenced code block is read from its `code` element only, never from
   the enclosing `pre`, whose subtree also holds the language label and
   the copy/edit toolbar.
@@ -52,6 +53,12 @@ MATH_SOURCE_ATTR = 'data-math-source'
 MATH_ROLE = 'math'
 
 MATH_CLASSES = frozenset({'katex', 'katex-display'})
+
+CODE_LANGUAGE_ATTR = 'data-code-language'
+
+REASONING_SUMMARY_ATTR = 'data-assistant-reasoning-summary'
+
+USER_COPY_ATTR = 'data-user-message-copy'
 
 ESCAPE_PATTERN = re.compile(r'([\\`*_\[\]<$])')
 
@@ -237,6 +244,21 @@ class _Converter:
             return '---'
         if node.tag == 'table':
             return self.render_table(node)
+        # A code card holds its language label beside the `pre`,
+        # where the label would render as a paragraph above the
+        # fence.
+        labels = set()
+        for child in self.child_tags(node, 'pre'):
+            code = self.find_tag(child, 'code')
+            if code is not None and code.attrs.get(CODE_LANGUAGE_ATTR):
+                labels.add(code.attrs[CODE_LANGUAGE_ATTR].lower())
+        if labels:
+            kept = [
+                child for child in node.children
+                if not isinstance(child, Node) or child.tag == 'pre'
+                or self.node_text(child).strip().lower() not in labels
+                ]
+            node = Node(node.tag, node.attrs, kept)
         return self.render_children(node, pre=pre or self.is_verbatim(node))
 
     def render_inline(self, node: Node, *, pre: bool) -> str:
@@ -329,8 +351,8 @@ class _Converter:
         Returns
         -------
         str
-            A fenced block tagged with the `language-*` class of the
-            inner `code` element, if any.
+            A fenced block tagged with the inner `code` element's
+            `data-code-language` attribute or `language-*` class, if any.
         """
         # Notes:
         # - Read the `code` element, not the `pre`: the sibling markup
@@ -341,6 +363,8 @@ class _Converter:
         source = source.strip('\n')
         language = ''
         if code is not None:
+            language = code.attrs.get(CODE_LANGUAGE_ATTR, '')
+        if code is not None and not language:
             for name in self.classes(code):
                 if name.startswith('language-'):
                     language = name[len('language-'):]
@@ -535,6 +559,8 @@ class _Converter:
         """
         if node.tag in SKIPPED_TAGS:
             return True
+        if REASONING_SUMMARY_ATTR in node.attrs:
+            return True
         return node.attrs.get('aria-hidden') == 'true'
 
     def is_math(self, node: Node) -> bool:
@@ -584,6 +610,8 @@ class _Converter:
     def is_verbatim(self, node: Node) -> bool:
         """Report whether the element preserves the text as typed.
         """
+        if USER_COPY_ATTR in node.attrs:
+            return True
         return any(name.startswith('whitespace-pre')
                    for name in self.classes(node))
 

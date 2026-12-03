@@ -7,7 +7,7 @@ which builds that typeset with MathML enabled emit instead.
 """
 from chatgpt_exporter.markdown import BRACKET_MATH, html_to_markdown
 
-LIVE_INLINE_MATH = r'''
+LIVE_INLINE_MATH = r"""
 <p data-start="1215" data-end="1276">For the <span data-start="1223"
 data-end="1234" role="math" aria-label="[15,20]" data-math-source="[15,20]"
 data-client-katex-layout=""><span class="katex"><span class="katex-html"
@@ -16,9 +16,9 @@ style="height:1em;vertical-align:-0.25em;"></span><span class="mopen">[
 </span><span class="mord">15</span><span class="mpunct">,</span><span
 class="mord">20</span><span class="mclose">]</span></span></span></span>
 </span> gap, every annual forward is collinear in</p>
-'''
+"""
 
-LIVE_DISPLAY_MATH = r'''
+LIVE_DISPLAY_MATH = r"""
 <span data-start="1278" data-end="1298" role="math"
 aria-label="\log(2L+\tau)," data-math-source="\log(2L+\tau),"
 data-client-katex-layout="" style="display: block;"><span
@@ -29,15 +29,15 @@ style="margin-right:0.01389em;">g</span></span><span class="mopen">(</span>
 class="mbin">+</span><span class="mord mathnormal">τ</span><span
 class="mclose">)</span><span class="mpunct">,</span></span></span></span>
 </span></span>
-'''
+"""
 
-LIVE_MATH_WITHOUT_SOURCE_ATTR = r'''
+LIVE_MATH_WITHOUT_SOURCE_ATTR = r"""
 <p><span role="math" aria-label="\alpha^2"><span class="katex"><span
 class="katex-html" aria-hidden="true"><span class="mord">GLYPHS</span>
 </span></span></span></p>
-'''
+"""
 
-INLINE_MATH = r'''
+INLINE_MATH = r"""
 <p>The identity <span class="katex"><span class="katex-mathml"><math
 xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>e</mi>
 <mrow><mi>i</mi><mi>&#960;</mi></mrow></msup><mo>+</mo><mn>1</mn><mo>=</mo>
@@ -45,9 +45,9 @@ xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>e</mi>
 </annotation></semantics></math></span><span class="katex-html"
 aria-hidden="true"><span class="base">e i π + 1 = 0</span></span></span>
 is famous.</p>
-'''
+"""
 
-DISPLAY_MATH = r'''
+DISPLAY_MATH = r"""
 <p>Then:</p>
 <span class="katex-display"><span class="katex"><span class="katex-mathml">
 <math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics>
@@ -56,26 +56,44 @@ DISPLAY_MATH = r'''
 <span class="katex-html" aria-hidden="true"><span class="base">JUNK</span>
 </span></span></span>
 <p>which follows.</p>
-'''
+"""
 
-UNANNOTATED_MATH = r'''
+UNANNOTATED_MATH = r"""
 <p><span class="katex"><span class="katex-mathml"><math><semantics><mrow>
 <mi>x</mi></mrow></semantics></math></span><span class="katex-html"
 aria-hidden="true"><span>x</span><span>x</span></span></span></p>
-'''
+"""
 
-CODE_BLOCK = '''
+CODE_BLOCK = """
 <pre><div class="contain-inline-size"><div class="flex items-center">python
 <button class="flex gap-1">Copy code</button></div><div class="overflow-y-auto">
 <code class="whitespace-pre! language-python">def area(r):
     return 3.14 * r ** 2
 </code></div></div></pre>
-'''
+"""
 
-USER_MESSAGE = r'''
+CODE_CARD = """
+<div><p>Run:</p><span data-message-content-controls=""><button type="button"
+aria-label="Copy code"><svg aria-hidden="true"></svg></button></span>
+<div><span>bash</span></div><pre><code data-code-language="bash"><!--if-->git pull
+git push<!--/if--></code></pre><p>Then check.</p></div>
+"""
+
+REASONING_SUMMARY = """
+<div data-assistant-markdown-root=""><div aria-busy="false"><div
+data-assistant-reasoning-summary="">Worked for 24s</div><p
+data-d-component="text">The answer.</p></div></div>
+"""
+
+USER_COPY = r"""
+<div data-user-message-bubble=""><p data-user-message-copy="">Prove $a_n$
+and keep the *stars*.</p></div>
+"""
+
+USER_MESSAGE = r"""
 <div class="whitespace-pre-wrap">Show that \(\frac{d}{dx}e^x = e^x\)
 and keep the *stars*.</div>
-'''
+"""
 
 
 def test_live_inline_math_comes_from_the_source_attribute():
@@ -183,7 +201,7 @@ def test_code_block_keeps_language_and_drops_the_toolbar():
 
 
 def test_verbatim_user_text_is_neither_escaped_nor_collapsed():
-    """Verify hand-typed LaTeX in a user turn survives untouched.
+    r"""Verify hand-typed LaTeX in a user turn survives untouched.
 
     Mutation: running the escape pass over whitespace-pre-wrap text,
         which turns \\( into \\\\( and *stars* into \\*stars\\*.
@@ -245,3 +263,36 @@ def test_inline_markup_and_links_round_trip():
             'per <a href="https://example.org/a">the guide</a>.</p>')
     assert html_to_markdown(html) == (
         'Use **bold** and `x = 1` per [the guide](https://example.org/a).')
+
+
+def test_code_card_drops_only_the_label_beside_pre():
+    """Verify a code card loses its label and keeps its other content.
+
+    Mutation: keeping the label sibling, which emits 'bash' as a
+        paragraph above the fence; ignoring data-code-language, which
+        leaves the fence untagged; or returning the fence alone, which
+        drops the paragraphs around it.
+    Oracle: hand-computed Markdown for the card markup.
+    """
+    assert html_to_markdown(CODE_CARD) == (
+        'Run:\n\n```bash\ngit pull\ngit push\n```\n\nThen check.')
+
+
+def test_reasoning_summary_is_dropped():
+    """Verify the 'Worked for' reasoning line stays out of the answer.
+
+    Mutation: removing the reasoning-summary test from is_skipped.
+    Oracle: the fixture's one prose paragraph.
+    """
+    assert html_to_markdown(REASONING_SUMMARY) == 'The answer.'
+
+
+def test_user_copy_paragraph_is_verbatim():
+    """Verify a user-copy paragraph is neither escaped nor collapsed.
+
+    Mutation: dropping the attribute from is_verbatim, which escapes
+        $ and * and folds the line break into a space.
+    Oracle: the fixture's own source text, compared verbatim.
+    """
+    assert html_to_markdown(USER_COPY) == (
+        'Prove $a_n$\nand keep the *stars*.')
