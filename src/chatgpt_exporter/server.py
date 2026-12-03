@@ -26,7 +26,7 @@ def export_conversation(
         CHATGPT_EXPORTER_DOMAINS environment variable replaces that list.
     math : {'dollar', 'bracket'}, default 'dollar'
         Formula delimiters: 'dollar' writes $x$ and $$x$$, 'bracket'
-        writes \\(x\\) and \\[x\\].
+        writes \(x\) and \[x\].
 
     Returns
     -------
