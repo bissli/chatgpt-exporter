@@ -9,11 +9,13 @@ readme = "README.md"
 requires-python = ">=3.14"
 keywords = ["chatgpt", "export", "markdown", "latex", "katex", "playwright"]
 dependencies = [
-    "playwright (>=1.62.0,<2.0.0)"
+    "playwright (>=1.62.0,<2.0.0)",
+    "mcp (>=2.3,<3)"
 ]
 
 [project.scripts]
 chatgpt-exporter = "chatgpt_exporter.cli:main"
+chatgpt-exporter-mcp = "chatgpt_exporter.server:main"
 
 [tool.poetry]
 packages = [{include = "chatgpt_exporter", from = "src"}]

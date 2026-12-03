@@ -82,6 +82,20 @@ argument. The hosts it may point at default to `chatgpt.com` and
 that exact host or a subdomain of it, so `chatgpt.com.example.net` is
 rejected.
 
+## As an MCP server
+
+`chatgpt-exporter-mcp` serves one tool over stdio,
+`export_conversation(url, math='dollar')`, which returns the Markdown
+export as text. This command registers the server with Claude Code:
+
+```bash
+claude mcp add --scope user chatgpt-exporter -- \
+    poetry -C /path/to/chatgpt-exporter run chatgpt-exporter-mcp
+```
+
+The tool takes no domain argument. The server reads the allowlist from
+`CHATGPT_EXPORTER_DOMAINS` in its own environment.
+
 ## As a library
 
 ```python
