@@ -90,6 +90,30 @@ USER_COPY = r"""
 and keep the *stars*.</p></div>
 """
 
+RENDERED_MATH = r"""
+<p>Euler gives <span data-assistant-math-rendered="inline"><span><span
+class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics>
+<mrow><msup><mi>e</mi><mrow><mi>i</mi><mi>&#960;</mi></mrow></msup></mrow>
+<annotation encoding="application/x-tex">e^{i\pi}</annotation></semantics>
+</math></span></span></span> and <span data-assistant-math-rendered="display"
+><span><span class="katex-display"><span class="katex"><math display="block">
+<semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex"
+>\int_0^1 x\,dx</annotation></semantics></math></span></span></span></span>
+follows.</p>
+"""
+
+CITATION = """
+<p>Read the guide. <span data-d-component="popover-trigger"><span
+data-d-component="badge"><div data-d-component="row"><span
+data-d-component="favicon"><img
+src="https://www.google.com/s2/favicons?domain=https://docs.example.com&amp;sz=32"
+></span></div><div data-d-component="row"><div data-d-component="row"><span
+class="truncate"><span data-d-component="text">Example [Docs]</span></span>
+</div><div data-d-component="row"><span data-d-component="text">+1</span>
+</div></div></span></span> Then
+run it.</p>
+"""
+
 USER_MESSAGE = r"""
 <div class="whitespace-pre-wrap">Show that \(\frac{d}{dx}e^x = e^x\)
 and keep the *stars*.</div>
@@ -296,3 +320,31 @@ def test_user_copy_paragraph_is_verbatim():
     """
     assert html_to_markdown(USER_COPY) == (
         'Prove $a_n$\nand keep the *stars*.')
+
+
+def test_rendered_math_wrapper_keeps_display_math_on_its_own_lines():
+    """Verify KaTeX MathML inside the new math wrapper keeps its TeX.
+
+    Mutation: dropping the data-assistant-math-rendered test from
+        is_math, which glues the displayed integral into the sentence.
+    Oracle: hand-computed Markdown; KaTeX's MathML output carries the
+        source in an application/x-tex annotation.
+    """
+    assert html_to_markdown(RENDERED_MATH) == (
+        'Euler gives $e^{i\\pi}$ and\n\n'
+        '$$\n\\int_0^1 x\\,dx\n$$\n\n'
+        'follows.')
+
+
+def test_citation_badge_becomes_an_inline_link_to_its_site():
+    """Verify a source badge renders inline as a link to its site.
+
+    Mutation: rendering the badge's rows as blocks, which splits the
+        sentence and emits a bare favicon image; searching only the
+        badge's outer spans, which misses the wrapped title; or
+        dropping the +N count of further sources.
+    Oracle: hand-computed Markdown for the badge markup.
+    """
+    assert html_to_markdown(CITATION) == (
+        'Read the guide. '
+        '([Example \\[Docs\\]](https://docs.example.com) +1) Then run it.')

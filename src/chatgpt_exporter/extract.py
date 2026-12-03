@@ -17,6 +17,7 @@ Notes
   the bottom returns only the tail of the conversation.
 """
 import os
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -46,6 +47,15 @@ MAX_SCROLL_STEPS = 400
 SCROLL_SETTLE_MS = 250
 
 QUIET_STEPS_AT_BOTTOM = 2
+
+BODY_QUIET_SECONDS = 3.0
+
+BODY_POLL_MS = 250
+
+BODY_SIZE_SCRIPT = """
+(selector) => Array.from(document.querySelectorAll(selector))
+    .reduce((total, node) => total + node.innerHTML.length, 0)
+"""
 
 HARVEST_SCRIPT = """
 (args) => {
@@ -186,7 +196,8 @@ def validate_url(url: str, domains: Sequence[str]) -> str:
                for domain in allowed):
         raise ExportError(
             f'Host {host!r} is not one of {", ".join(allowed)}. '
-            f'Pass --domain or set {DOMAINS_ENV_VAR} to allow it.')
+            f'Set {DOMAINS_ENV_VAR}, or pass --domain on the command '
+            'line, to allow it.')
     return url.strip()
 
 
@@ -250,11 +261,11 @@ def extract_conversation(url: str, *, domains: Sequence[str] | None = None,
     math : MathDelimiters, default DOLLAR_MATH
         Delimiters wrapped around each recovered formula.
     timeout : float, default 60.0
-        Seconds allowed for navigation and for the first message to
-        appear.
+        Seconds allowed for navigation, for the first message to appear,
+        and for message bodies to stop changing.
     settle : float, default 3.0
-        Seconds to wait after the first message appears, so that KaTeX
-        finishes typesetting before the DOM is read.
+        Seconds to wait after the first message appears, before waiting
+        for message bodies to go 3s without changing.
     headless : bool, default True
         Run Chromium without a visible window.
 
@@ -266,8 +277,9 @@ def extract_conversation(url: str, *, domains: Sequence[str] | None = None,
     Raises
     ------
     ExportError
-        If the URL is rejected, Chromium is missing, the page never
-        renders a message, or the conversation reads as empty.
+        If the URL is rejected, the page answers 404, Chromium is
+        missing, the page never renders a message, or the conversation
+        reads as empty.
     """
     target = validate_url(url, resolve_domains(domains))
     timeout_ms = timeout * 1000
@@ -276,9 +288,27 @@ def extract_conversation(url: str, *, domains: Sequence[str] | None = None,
             browser = driver.chromium.launch(headless=headless)
             try:
                 page = browser.new_page()
-                page.goto(target, wait_until='networkidle', timeout=timeout_ms)
+                response = page.goto(
+                    target,
+                    wait_until='networkidle',
+                    timeout=timeout_ms)
+                if response is not None and response.status == 404:
+                    raise ExportError(
+                        'Conversation not found (HTTP 404). The share link '
+                        'may be deleted or no longer shared.')
                 page.wait_for_selector(MESSAGE_SELECTOR, timeout=timeout_ms)
                 page.wait_for_timeout(settle * 1000)
+                # Message bodies keep filling in for several seconds
+                # after the first one appears.
+                deadline = time.monotonic() + timeout
+                size, changed_at = -1, time.monotonic()
+                while time.monotonic() < deadline:
+                    current = page.evaluate(BODY_SIZE_SCRIPT, MESSAGE_SELECTOR)
+                    if current != size:
+                        size, changed_at = current, time.monotonic()
+                    elif time.monotonic() - changed_at >= BODY_QUIET_SECONDS:
+                        break
+                    page.wait_for_timeout(BODY_POLL_MS)
                 page.evaluate(SCROLL_SCRIPT, 'top')
                 page.wait_for_timeout(SCROLL_SETTLE_MS)
                 # Notes:

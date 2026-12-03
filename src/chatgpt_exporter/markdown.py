@@ -27,6 +27,7 @@ Notes
 import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from urllib.parse import parse_qs, urlsplit
 
 VOID_TAGS = frozenset({
     'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
@@ -59,6 +60,10 @@ CODE_LANGUAGE_ATTR = 'data-code-language'
 REASONING_SUMMARY_ATTR = 'data-assistant-reasoning-summary'
 
 USER_COPY_ATTR = 'data-user-message-copy'
+
+MATH_RENDERED_ATTR = 'data-assistant-math-rendered'
+
+COMPONENT_ATTR = 'data-d-component'
 
 ESCAPE_PATTERN = re.compile(r'([\\`*_\[\]<$])')
 
@@ -272,6 +277,8 @@ class _Converter:
             return '\n' if pre else '  \n'
         if node.tag == 'a':
             return self.render_link(node, pre=pre)
+        if node.attrs.get(COMPONENT_ATTR) == 'badge':
+            return self.render_citation(node)
         if node.tag == 'img':
             alt = node.attrs.get('alt', '').strip()
             source = node.attrs.get('src', '').strip()
@@ -445,6 +452,45 @@ class _Converter:
             return f'[{text}](<{href}>)'
         return f'[{text}]({href})'
 
+    def render_citation(self, node: Node) -> str:
+        """Render a source badge as a parenthesized link to its site.
+
+        Parameters
+        ----------
+        node : Node
+            A `data-d-component="badge"` element: a favicon, the source
+            title, and an optional `+N` count of further sources.
+
+        Returns
+        -------
+        str
+            `([title](site) +N)`, or `(title +N)` when the favicon names
+            no site; empty when the badge holds no text.
+        """
+        texts = []
+        pending = list(node.children)
+        while pending:
+            child = pending.pop(0)
+            if not isinstance(child, Node) or self.is_skipped(child):
+                continue
+            if child.attrs.get(COMPONENT_ATTR) == 'text':
+                texts.append(self.node_text(child).strip())
+            else:
+                pending[:0] = child.children
+        texts = [text for text in texts if text]
+        if not texts:
+            return ''
+        title = ESCAPE_PATTERN.sub(r'\\\1', texts[0])
+        # The badge holds no source URL until its popover opens, so the
+        # favicon request's domain parameter stands in for it.
+        site = ''
+        favicon = self.find_tag(node, 'img')
+        if favicon is not None:
+            query = parse_qs(urlsplit(favicon.attrs.get('src', '')).query)
+            site = query.get('domain', [''])[0]
+        label = f'[{title}]({site})' if site else title
+        return '(' + ' '.join([label, *texts[1:]]) + ')'
+
     def render_wrapped(self, node: Node, marker: str, *, pre: bool) -> str:
         """Wrap rendered children in an emphasis marker.
 
@@ -567,6 +613,8 @@ class _Converter:
         """Report whether the element is a rendered formula.
         """
         if MATH_SOURCE_ATTR in node.attrs:
+            return True
+        if MATH_RENDERED_ATTR in node.attrs:
             return True
         if node.attrs.get('role') == MATH_ROLE:
             return True

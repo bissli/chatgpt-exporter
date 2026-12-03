@@ -12,7 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 server = MCPServer('chatgpt-exporter')
 
 
-@server.tool()
+@server.tool(structured_output=False)
 def export_conversation(
         url: str,
         math: Literal['dollar', 'bracket'] = 'dollar') -> str:
@@ -37,8 +37,9 @@ def export_conversation(
     Raises
     ------
     ToolError
-        The URL is rejected, the page times out or yields no messages,
-        Chromium is not installed, or the browser fails.
+        The URL is rejected, the share link is not found, the page times
+        out or yields no messages, Chromium is not installed, or the
+        browser fails.
 
     Examples
     --------
